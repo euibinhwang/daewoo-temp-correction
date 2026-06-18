@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>기온보정강도 조회 | 대우건설 건축지역품질팀</title>
+<link rel="stylesheet" href="/static/lib/leaflet.css">
+<link rel="stylesheet" href="/static/lib/MarkerCluster.css">
+<link rel="stylesheet" href="/static/lib/MarkerCluster.Default.css">
+<style>
+/* ── 리셋/기본 ─────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'맑은 고딕','Malgun Gothic',sans-serif;background:#f0f2f5;color:#222;font-size:13px}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:#f0f2f5}
+::-webkit-scrollbar-thumb{background:#aab;border-radius:3px}
+
+/* ── 헤더 ──────────────────────────────────────────────── */
+#header{
+  background:linear-gradient(135deg,#1a2d5a 0%,#2e5496 100%);
+  color:#fff;padding:0 24px;
+  display:flex;align-items:center;justify-content:space-between;
+  height:76px;position:sticky;top:0;z-index:1000;
+  box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+#header .brand{display:flex;align-items:center;gap:14px}
+#header .brand .logo{
+  width:80px;height:80px;
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;
+  filter:drop-shadow(0 0 8px rgba(255,255,255,0.5));
+}
+.logo-img{
+  width:80px;height:80px;object-fit:contain;
+}
+#header .brand .title-wrap h1{font-size:22px;font-weight:700;letter-spacing:-.3px}
+#header .brand .title-wrap p{font-size:14px;opacity:.85;margin-top:2px}
+.sub-pc{display:block}
+.sub-mobile{display:none}
+#header .contact{
+  font-size:11px;opacity:.75;text-align:right;
+  border-left:1px solid rgba(255,255,255,.25);padding-left:16px;
+}
+#header .contact strong{display:block;opacity:1;font-size:12px;margin-bottom:2px}
+
+/* ── 메인 레이아웃 ─────────────────────────────────────── */
+#main{display:flex;height:calc(100vh - 76px);overflow:hidden}
+
+/* ── 좌측 패널 ─────────────────────────────────────────── */
+#left-panel{
+  width:320px;flex-shrink:0;background:#fff;
+  border-right:1px solid #dde;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.panel-section{padding:14px 16px;border-bottom:1px solid #eee}
+.panel-section h2{font-size:12px;font-weight:700;color:#1a2d5a;
+  text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+
+/* 탭 */
+.tabs{display:flex;gap:2px;margin-bottom:12px}
+.tab-btn{
+  flex:1;padding:7px 4px;border:1px solid #dde;border-radius:6px;
+  background:#f7f8fc;font-size:12px;cursor:pointer;
+  color:#666;transition:all .15s;
+}
+.tab-btn.active{background:#1a2d5a;color:#fff;border-color:#1a2d5a;font-weight:600}
+.tab-content{display:none}
+.tab-content.active{display:block}
+
+/* 지도 */
+#map{height:220px;border-radius:8px;border:1px solid #dde;margin-bottom:8px}
+.map-hint{font-size:11px;color:#888;text-align:center}
+
+/* 검색 */
+#search-input{
+  width:100%;padding:8px 12px;border:1px solid #dde;border-radius:6px;
+  font-size:13px;outline:none;font-family:inherit;
+}
+#search-input:focus{border-color:#2e5496;box-shadow:0 0 0 2px rgba(46,84,150,.15)}
+#search-results{
+  max-height:180px;overflow-y:auto;margin-top:6px;
+  border:1px solid #eee;border-radius:6px;background:#fafafa;
+}
+.search-item{
+  padding:8px 12px;cursor:pointer;border-bottom:1px solid #f0f0f0;
+  transition:background .1s;
+}
+.search-item:hover{background:#e8eef7}
+.search-item .s-name{font-weight:600;font-size:13px}
+.search-item .s-sub{font-size:11px;color:#888;margin-top:2px}
+
+/* 드롭다운 */
+.dd-group{display:flex;flex-direction:column;gap:6px}
+.dd-group select{
+  width:100%;padding:7px 10px;border:1px solid #dde;border-radius:6px;
+  font-size:12px;background:#fff;cursor:pointer;font-family:inherit;outline:none;
+}
+.dd-group select:focus{border-color:#2e5496}
+
+/* 선택된 관측소 */
+#selected-station{
+  padding:12px 16px;background:#e8eef7;border-bottom:1px solid #c5d5ea;
+  min-height:60px;
+}
+#selected-station .label{font-size:11px;color:#666;margin-bottom:4px}
+#selected-station .value{font-size:15px;font-weight:700;color:#1a2d5a}
+#selected-station .sub{font-size:11px;color:#888;margin-top:2px}
+
+/* 조회 버튼 */
+#calc-btn{
+  margin:14px 16px;padding:11px;border-radius:8px;border:none;
+  background:linear-gradient(135deg,#1a2d5a,#2e5496);
+  color:#fff;font-size:14px;font-weight:700;cursor:pointer;
+  font-family:inherit;transition:opacity .15s;
+  box-shadow:0 2px 6px rgba(30,70,160,.3);
+}
+#calc-btn:hover{opacity:.9}
+#calc-btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* 범례 */
+.legend-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.legend-item{
+  padding:8px 6px;border-radius:5px;border:1px solid rgba(0,0,0,.1);
+  text-align:center;font-size:11px;line-height:1.5;
+}
+.legend-item .mpa{font-weight:700;font-size:13px;display:block}
+.legend-item .range{font-size:10px;color:#444;display:block}
+.lg-pink  {background:#FFCCCC}
+.lg-orange{background:#FFB347}
+.lg-yellow{background:#FFFF99}
+.lg-white {background:#FFFFFF;border:1px solid #ccc}
+
+/* ── 우측 콘텐츠 영역 ─────────────────────────────────── */
+#right-panel{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+
+/* 툴바 */
+#toolbar{
+  padding:10px 20px;background:#fff;border-bottom:1px solid #dde;
+  display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;
+}
+#toolbar .station-info{display:flex;align-items:center;gap:12px}
+#toolbar .station-info .stn-badge{
+  background:#1a2d5a;color:#fff;padding:4px 12px;
+  border-radius:20px;font-size:12px;font-weight:600;
+}
+#toolbar .stats{display:flex;gap:8px}
+.stat-chip{
+  padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600;
+  border:1px solid rgba(0,0,0,.1);
+}
+.sc-pink  {background:#FFCCCC}
+.sc-orange{background:#FFB347}
+.sc-yellow{background:#FFFF99}
+.sc-white {background:#e8e8e8}
+.sc-total {background:#1a2d5a;color:#fff}
+#dl-btn{
+  padding:7px 16px;background:#217346;color:#fff;border:none;
+  border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;
+  font-family:inherit;display:flex;align-items:center;gap:6px;
+  transition:opacity .15s;
+}
+#dl-btn:hover{opacity:.88}
+#dl-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* 테이블 래퍼 */
+#table-wrap{flex:1;overflow:auto;padding:0 20px 20px}
+#result-table{
+  width:100%;border-collapse:collapse;margin-top:16px;
+  font-size:12px;
+}
+#result-table th{
+  position:sticky;top:0;z-index:10;
+  background:#1a2d5a;color:#fff;
+  padding:7px 6px;text-align:center;
+  border:1px solid #15275a;font-size:11px;
+  white-space:nowrap;
+}
+#result-table td{
+  padding:4px 6px;text-align:center;border:1px solid #e0e0e0;font-size:9px;
+}
+#result-table .month-label{
+  writing-mode:vertical-lr;text-orientation:upright;
+  background:#2e5496;color:#fff;font-weight:700;
+  font-size:12px;text-align:center;vertical-align:middle;
+  letter-spacing:2px;
+}
+.row-pink  {background:#FFCCCC}
+.row-orange{background:#FFB347}
+.row-yellow{background:#FFFF99}
+.row-white {background:#FFFFFF}
+.row-none  {background:#f0f0f0;color:#999;font-style:italic}
+.col-wd-sat{color:#3366cc}
+.col-wd-sun{color:#cc3300}
+.col-mpa{font-weight:700}
+
+/* 빈 상태 */
+#empty-state{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;color:#aaa;gap:12px;
+  padding:40px;
+}
+#empty-state .big-icon{font-size:56px;opacity:.3}
+#empty-state p{font-size:14px;text-align:center;line-height:1.6}
+
+/* 로딩 오버레이 */
+#loading{
+  display:none;position:fixed;inset:0;
+  background:rgba(0,0,0,.45);z-index:9999;
+  flex-direction:column;align-items:center;justify-content:center;gap:16px;
+}
+#loading.show{display:flex}
+.spinner{
+  width:48px;height:48px;border:4px solid rgba(255,255,255,.2);
+  border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-msg{color:#fff;font-size:14px;font-weight:600}
+.loading-sub{color:rgba(255,255,255,.7);font-size:12px}
+
+/* ══ 반응형 (모바일 768px 이하) ══════════════════════════ */
+@media (max-width: 768px) {
+
+  /* 헤더 */
+  #header { height: auto; padding: 8px 12px; flex-wrap: wrap; gap: 4px }
+  #header .brand .title-wrap h1 { font-size: 20px; font-weight: 700 }
+  .sub-pc { display: none }
+  .sub-mobile { display: block; font-size: 15px; opacity: .85; margin-top: 3px }
+  #header .contact { display: none }
+  #header .brand .logo { width: 56px; height: 56px }
+  #header .brand .logo .logo-img { width: 56px; height: 56px }
+
+  /* 메인 레이아웃: 좌우 → 위아래 */
+  #main {
+    flex-direction: column;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* 좌측 패널 */
+  #left-panel {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #dde;
+    max-height: none;
+  }
+  #map { height: 180px }
+
+  /* 선택된 관측소 */
+  #selected-station { padding: 10px 14px }
+  #selected-station .value { font-size: 14px }
+
+  /* 조회 버튼 */
+  #calc-btn {
+    margin: 10px 14px;
+    padding: 13px;
+    font-size: 15px;
+  }
+
+  /* 범례 그리드 */
+  .legend-grid { grid-template-columns: 1fr 1fr }
+  .legend-item { padding: 10px 4px; font-size: 13px }
+  .legend-item .mpa { font-size: 16px }
+
+  /* 우측 패널 */
+  #right-panel {
+    flex: none;
+    overflow: visible;
+    min-height: 0;
+  }
+
+  /* 툴바 */
+  #toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  #toolbar .station-info { flex: 1; min-width: 0 }
+  #toolbar .stats {
+    flex-wrap: wrap;
+    gap: 4px;
+    order: 3;
+    width: 100%;
+  }
+  .stat-chip { font-size: 10px; padding: 3px 8px }
+  #dl-btn { font-size: 11px; padding: 6px 10px }
+
+  /* 빈 상태 */
+  #empty-state { padding: 24px 16px }
+  #empty-state .big-icon { font-size: 40px }
+  #empty-state p { font-size: 13px }
+
+  /* 테이블 영역: 가로 스크롤 */
+  #table-wrap {
+    padding: 0 0 16px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #result-table {
+    min-width: 580px;
+    margin-top: 8px;
+    font-size: 11px;
+  }
+  #result-table th { padding: 7px 5px; font-size: 10px }
+  #result-table td { padding: 4px 5px }
+
+  /* 패널 섹션 */
+  .panel-section { padding: 10px 14px }
+  .panel-section h2 { font-size: 14px; margin-bottom: 8px }
+}
+
+/* 아주 작은 화면 (380px 이하) */
+@media (max-width: 380px) {
+  #header .brand .title-wrap h1 { font-size: 12px }
+  .legend-grid { grid-template-columns: 1fr }
+  #result-table { min-width: 500px }
+}
+
+.data-notice{
+  margin-top:10px;padding:10px 12px;
+  background:#fff8e1;border-left:3px solid #f0a500;
+  border-radius:4px;
+}
+.data-notice p{
+  font-size:10px;color:#555;line-height:1.6;margin:0;padding:2px 0;
+}
+.notice-num{
+  font-weight:700;color:#e65100;margin-right:4px;
+}
+@media (max-width:768px){
+  .data-notice p{font-size:11px}
+}
+
+.map-type-legend{
+  display:flex;gap:14px;padding:4px 10px 6px;font-size:11px;color:#555;
+}
+.dot-asos,.dot-aws{
+  display:inline-block;width:10px;height:10px;border-radius:50%;
+  margin-right:4px;vertical-align:middle;
+}
+.dot-asos{background:#2563eb}
+.dot-aws {background:#22c55e}
+
+.th-yr { font-size: 9px; padding: 4px 2px; min-width: 44px }
+.col-yr { font-size: 9px; text-align: center; padding: 3px 2px }
+.col-miss { font-size: 9px; text-align: center; padding: 3px 2px; background: #f8f8f8 }
+.col-date { font-size: 9px; white-space: nowrap; padding: 3px 6px }
+.col-miss.col-yr { background: #eeeeee; color: #999; font-style: italic }
+.no-data { font-size: 8px; color: #999; font-style: italic }
+.col-num { font-family:'Consolas','Courier New',monospace; font-size: 9px }
+.col-label { font-size: 9px; font-weight: 700 }
+.col-criteria { font-size: 9px; text-align: center }
+#result-table { min-width: 1100px }
+#result-table td { padding: 4px 6px; text-align: center; border: 1px solid #e0e0e0; font-size: 9px }
+</style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div id="header">
+  <div class="brand">
+    <div class="logo"><img src="/static/daewoo_symbol_white.png" alt="대우건설" class="logo-img"></div>
+    <div class="title-wrap">
+      <h1>기온보정강도(Tn) 조회 시스템</h1>
+      <p class="sub-pc">기상청 ASOS+AWS 일평균기온 기반</p>
+      <p class="sub-mobile">대우건설 건축지역품질팀</p>
+    </div>
+  </div>
+  <div class="contact">
+    <strong>대우건설 건축지역품질팀</strong>
+  </div>
+</div>
+
+<!-- 메인 -->
+<div id="main">
+
+  <!-- 좌측: 관측소 선택 + 범례 -->
+  <div id="left-panel">
+
+    <div class="panel-section">
+      <h2>📍 관측소 선택</h2>
+
+      <!-- 탭 버튼 -->
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <button class="tab-btn active" onclick="switchTab('map',this)">🗺 지도</button>
+        <button class="tab-btn" onclick="switchTab('search',this)">🔍 검색</button>
+        <button class="tab-btn" onclick="switchTab('list',this)">☰ 목록</button>
+      </div>
+
+      <!-- 지도 탭 -->
+      <div id="tab-map" class="tab-content active">
+        <div id="map"></div>
+        <p class="map-hint">핀을 클릭하여 관측소를 선택하세요</p>
+        <div class="map-type-legend">
+          <span><span class="dot-asos"></span>ASOS</span>
+          <span><span class="dot-aws"></span>AWS</span>
+        </div>
+      </div>
+
+      <!-- 검색 탭 -->
+      <div id="tab-search" class="tab-content" style="display:none">
+        <input id="search-input" type="text" placeholder="관측소명 또는 지점번호 입력..."
+               oninput="filterSearch(this.value)" autocomplete="off"
+               style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:13px;margin-bottom:4px">
+        <div id="search-results" style="max-height:320px;overflow-y:auto;border:1px solid #eee;border-radius:6px"></div>
+      </div>
+
+      <!-- 목록 탭 (시도 → 관측소 2단계) -->
+      <div id="tab-list" class="tab-content" style="display:none;padding-top:4px">
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <select id="dd-sido" onchange="ddSidoChange()"
+                  style="width:100%;padding:7px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px">
+            <option value="">-- 시·도 선택 --</option>
+          </select>
+          <select id="dd-station" onchange="ddStationChange()"
+                  style="width:100%;padding:7px 8px;border:1px solid #ccc;border-radius:6px;font-size:13px">
+            <option value="">-- 관측소 선택 --</option>
+          </select>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 선택된 관측소 -->
+    <div id="selected-station">
+      <div class="label">선택된 관측소</div>
+      <div class="value" id="sel-name">선택 없음</div>
+      <div class="sub" id="sel-sub">좌측에서 관측소를 선택하세요</div>
+    </div>
+
+    <!-- 조회 버튼 -->
+    <button id="calc-btn" onclick="loadCorrection()" disabled>
+      기온보정강도 조회
+    </button>
+
+    <!-- 범례 -->
+    <div class="panel-section">
+      <h2>📊 기온보정강도 범례(재령 28일 기준)</h2>
+      <div class="legend-grid">
+        <div class="legend-item lg-pink"><span class="mpa">+6 MPa</span><span class="range">4℃ 미만(한중)</span></div>
+        <div class="legend-item lg-orange"><span class="mpa">+6 MPa</span><span class="range">4℃ 이상 ~ 8℃ 미만</span></div>
+        <div class="legend-item lg-yellow"><span class="mpa">+3 MPa</span><span class="range">8℃ 이상 ~ 18℃ 미만</span></div>
+        <div class="legend-item lg-white"><span class="mpa">보정 없음</span><span class="range">18℃ 이상</span></div>
+      </div>
+      <div class="data-notice">
+        <p style="color:#cc0000;font-weight:700"><span class="notice-num">※</span>
+        조회 결과 결측치가 많은 경우, 데이터 신뢰도가 떨어지므로 가까운 다른 관측지점을 활용하시기 바랍니다.</p>
+        <p><span class="notice-num">1.</span>
+        본 자료는 기상청 기후통계데이터(ASOS+AWS) 기반이며, 최근 데이터는 기상청 API 업데이트 지연으로 반영되지 않을 수 있습니다.
+        보다 정확한 정보는 기상청 기후통계 포털에서 직접 확인하시기 바랍니다.</p>
+        <p><span class="notice-num">2.</span>
+        미래 일자의 기온보정강도는 기상청 데이터 부재로 본 시스템에서 조회 불가합니다.</p>
+      </div>
+    </div>
+
+  </div><!-- /left-panel -->
+
+  <!-- 우측: 결과 영역 -->
+  <div id="right-panel">
+
+    <!-- 툴바 -->
+    <div id="toolbar">
+      <div class="station-info">
+        <span class="stn-badge" id="tb-year">----년</span>
+        <span id="tb-station" style="font-weight:600;font-size:13px">관측소를 선택하세요</span>
+      </div>
+      <div class="stats" id="tb-stats" style="display:none">
+        <span class="stat-chip sc-pink"  id="st-pink">+6MPa(한중) 0일</span>
+        <span class="stat-chip sc-orange" id="st-orange">+6MPa 0일</span>
+        <span class="stat-chip sc-yellow" id="st-yellow">+3MPa 0일</span>
+        <span class="stat-chip sc-white"  id="st-white">보정없음 0일</span>
+      </div>
+      <button id="dl-btn" onclick="downloadExcel()" disabled>
+        ⬇ 엑셀 다운로드
+      </button>
+    </div>
+
+    <!-- 빈 상태 -->
+    <div id="empty-state">
+      <div class="big-icon">🌡</div>
+      <p>좌측에서 관측소를 선택한 후<br><strong >----년 기온보정강도 조회</strong> 버튼을 눌러주세요<br>
+      <span style="font-size:12px;color:#bbb">(데이터 로딩: 약 10~20초 소요)</span></p>
+    </div>
+
+    <!-- 결과 테이블 -->
+    <div id="table-wrap" style="display:none">
+      <table id="result-table" style="display:none">
+        <thead>
+          <tr id="table-header-row">
+            <th style="width:90px">날짜</th>
+            <!-- 연도별 헤더는 JS가 동적 추가 -->
+            <th class="th-miss" style="width:32px">결측</th>
+            <th style="width:80px">10년 평균<br>(℃)</th>
+            <th style="width:80px">재령28일<br>(℃)</th>
+            <th style="width:110px">기온보정강도</th>
+            <th>적용 기준(재령 28일)</th>
+          </tr>
+        </thead>
+        <tbody id="result-body"></tbody>
+      </table>
+    </div>
+
+  </div><!-- /right-panel -->
+</div><!-- /main -->
+
+<!-- 로딩 오버레이 -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div class="loading-msg" id="loading-msg">기온 데이터 수집 중...</div>
+  <div class="loading-sub" id="loading-sub">10년치 API 데이터를 불러오고 있습니다. 잠시만 기다려주세요.</div>
+</div>
+
+<!-- 스크립트 -->
+<script src="/static/lib/leaflet.js"></script>
+<script src="/static/lib/leaflet.markercluster.js"></script>
+<script>
+// ── 전역 상태 ─────────────────────────────────────────────
+let allStations = [];
+let selectedStation = null;
+let currentData = null;
+let map = null;
+let markerCluster = null;
+
+const MONTH_NAMES = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+const CRITERIA_TEXT = {
+  pink:   '4℃ 미만(한중)',
+  orange: '4℃ 이상 ~ 8℃ 미만',
+  yellow: '8℃ 이상 ~ 18℃ 미만',
+  white:  '18℃ 이상',
+  none:   '데이터 없음',
+};
+
+// ── 지도 초기화 ────────────────────────────────────────────
+function initMap() {
+  map = L.map('map', {zoomControl: true}).setView([36.5, 127.8], 6);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap',
+    maxZoom: 16,
+  }).addTo(map);
+  markerCluster = L.markerClusterGroup({maxClusterRadius: 40});
+  map.addLayer(markerCluster);
+}
+
+// ── 관측소 데이터 로드 ─────────────────────────────────────
+async function loadStations() {
+  const hint = document.querySelector('.map-hint');
+  if (hint) hint.textContent = '관측소 데이터 로드 중...';
+  try {
+    const res = await fetch('/api/stations');
+    const json = await res.json();
+    if (!Array.isArray(json) || json.length === 0) throw new Error('데이터 없음');
+    allStations = json;
+    // setTimeout 먼저 등록 (이후 에러와 무관하게 실행 보장)
+    setTimeout(() => {
+      populateMap();
+      populateDropdown();
+      if (hint) hint.textContent = `전국 ${allStations.length}개 관측소 · 핀을 클릭하여 선택`;
+    }, 300);
+  } catch(e) {
+    console.warn('관측소 로드 오류:', e);
+    if (hint) hint.textContent = '핀을 클릭하여 관측소를 선택하세요';
+  }
+}
+
+// ── 지도에 마커 추가 ───────────────────────────────────────
+function populateMap() {
+  if (!map) return;
+  if (!markerCluster) {
+    markerCluster = L.markerClusterGroup({maxClusterRadius: 40});
+    map.addLayer(markerCluster);
+  }
+  markerCluster.clearLayers();
+  allStations.forEach(s => {
+    const isAsos = s.type === 'ASOS';
+    const m = L.circleMarker([s.lat, s.lon], {
+      radius: isAsos ? 7 : 4,
+      color:  isAsos ? '#0d3b8a' : '#1a6b3c',
+      weight: 1,
+      fillColor:   isAsos ? '#2563eb' : '#22c55e',
+      fillOpacity: isAsos ? 0.9 : 0.75,
+    });
+    const badge = s.type === 'ASOS'
+      ? '<span style="background:#2563eb;color:#fff;padding:1px 4px;border-radius:3px;font-size:10px">ASOS</span>'
+      : '<span style="background:#22c55e;color:#fff;padding:1px 4px;border-radius:3px;font-size:10px">AWS</span>';
+    m.bindTooltip(`${badge} ${s.name} (${s.id})<br>${s.sido} ${s.sigungu}`, {direction:'top'});
+    m.on('click', () => selectStation(s));
+    markerCluster.addLayer(m);
+  });
+}
+
+// ── 드롭다운 구성 (시도 → 관측소 2단계) ──────────────────────
+function populateDropdown() {
+  const ddSido = document.getElementById('dd-sido');
+  if (!ddSido) return;
+  const SIDO_ORDER = [
+    '서울특별시','인천광역시','경기도','강원도','강원특별자치도',
+    '충청북도','충청남도','대전광역시','세종특별자치시',
+    '전북특별자치도','전라북도','전라남도','광주광역시',
+    '경상북도','대구광역시','경상남도','부산광역시','울산광역시',
+    '제주특별자치도',
+  ];
+  const sidoSet = [...new Set(allStations.map(s => s.sido).filter(Boolean))];
+  sidoSet.sort((a, b) => {
+    const ai = SIDO_ORDER.indexOf(a), bi = SIDO_ORDER.indexOf(b);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
+  sidoSet.forEach(sido => {
+    const opt = document.createElement('option');
+    opt.value = sido; opt.textContent = sido;
+    ddSido.appendChild(opt);
+  });
+}
+
+function ddSidoChange() {
+  const sido = document.getElementById('dd-sido').value;
+  const ddSt = document.getElementById('dd-station');
+  ddSt.innerHTML = '<option value="">-- 관측소 선택 --</option>';
+  if (!sido) return;
+  const filtered = allStations
+    .filter(s => s.sido === sido)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  filtered.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    const typeTag = s.type === 'ASOS' ? '[ASOS]' : '[AWS]';
+    opt.textContent = `${typeTag} ${s.name} (${s.id})`;
+    ddSt.appendChild(opt);
+  });
+}
+
+function ddStationChange() {
+  const id = parseInt(document.getElementById('dd-station').value);
+  if (!id) return;
+  const s = allStations.find(x => x.id === id);
+  if (s) selectStation(s);
+}
+
+// ── 검색 ──────────────────────────────────────────────────
+function filterSearch(q) {
+  const box = document.getElementById('search-results');
+  if (!q.trim()) { box.innerHTML = ''; return; }
+  const lq = q.toLowerCase();
+  const hits = allStations.filter(s =>
+    s.name.includes(q) || String(s.id).includes(q) ||
+    s.sido.includes(q) || (s.sigungu && s.sigungu.includes(q))
+  ).slice(0, 20);
+  if (!hits.length) {
+    box.innerHTML = '<div style="padding:10px 12px;color:#aaa;font-size:12px">검색 결과 없음</div>';
+    return;
+  }
+  box.innerHTML = hits.map(s => `
+    <div class="search-item" onclick="selectStation(${JSON.stringify(s).replace(/"/g,'&quot;')})">
+      <div class="s-name">${s.name} <span style="color:#999;font-size:11px">(${s.id})</span></div>
+      <div class="s-sub">${s.sido} ${s.sigungu || ''}</div>
+    </div>
+  `).join('');
+}
+
+// ── 관측소 선택 ───────────────────────────────────────────
+function selectStation(s) {
+  selectedStation = s;
+  document.getElementById('sel-name').textContent = `📍 ${s.name} (지점 ${s.id})`;
+  document.getElementById('sel-sub').textContent  = `${s.sido} ${s.sigungu || ''}`;
+  document.getElementById('calc-btn').disabled = false;
+  // 지도 이동
+  if (map) map.setView([s.lat, s.lon], 10);
+  // 검색 초기화
+  document.getElementById('search-input').value = '';
+  document.getElementById('search-results').innerHTML = '';
+}
+
+// ── 탭 전환 ───────────────────────────────────────────────
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => { c.classList.remove('active'); c.style.display = 'none'; });
+  btn.classList.add('active');
+  const el = document.getElementById('tab-' + tab);
+  if (el) { el.classList.add('active'); el.style.display = ''; }
+  if (tab === 'map' && map) setTimeout(() => map.invalidateSize(), 50);
+  if (tab === 'search') setTimeout(() => { const inp = document.getElementById('search-input'); if(inp) inp.focus(); }, 50);
+}
+
+// ── 보정강도 조회 ─────────────────────────────────────────
+async function loadCorrection() {
+  if (!selectedStation) return;
+  showLoading(true);
+  document.getElementById('calc-btn').disabled = true;
+
+  try {
+    const res = await fetch(`/api/correction/${selectedStation.id}`);
+    const json = await res.json();
+    if (json.error) throw new Error(json.error);
+    currentData = json.data;
+    // 테이블 먼저 표시 (renderTable 오류와 무관하게 항상 보임)
+    document.getElementById('empty-state').style.display  = 'none';
+    document.getElementById('table-wrap').style.display   = 'block';
+    document.getElementById('result-table').style.display = 'table';
+    const typeBadge = (json.type === 'ASOS')
+      ? '<span style="background:#2563eb;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;margin-left:5px;vertical-align:middle">ASOS</span>'
+      : '<span style="background:#22c55e;color:#fff;padding:1px 5px;border-radius:3px;font-size:10px;margin-left:5px;vertical-align:middle">AWS</span>';
+    renderTable(json.data, json.name || selectedStation.name, json.type || selectedStation.type, typeBadge);
+    document.getElementById('dl-btn').disabled = false;
+  } catch(e) {
+    alert('데이터 로드 실패: ' + e.message);
+  } finally {
+    showLoading(false);
+    document.getElementById('calc-btn').disabled = false;
+  }
+}
+
+// ── 테이블 렌더링 ─────────────────────────────────────────
+function renderTable(data, stnName, stnType, typeBadge) {
+  try {
+    // ── 통계 ───────────────────────────────────────────
+    const stats = {pink:0, orange:0, yellow:0, white:0};
+    data.forEach(r => { if (r.color in stats) stats[r.color]++; });
+
+    document.getElementById('tb-station').innerHTML = stnName + ' 관측소' + (typeBadge || '');
+    document.getElementById('tb-stats').style.display = 'flex';
+    document.getElementById('st-pink').textContent   = `+6MPa(한중) ${stats.pink}일`;
+    document.getElementById('st-orange').textContent = `+6MPa ${stats.orange}일`;
+    document.getElementById('st-yellow').textContent = `+3MPa ${stats.yellow}일`;
+    document.getElementById('st-white').textContent  = `보정없음 ${stats.white}일`;
+
+    // ── 연도 헤더 동적 생성 ────────────────────────────
+    const headerRow  = document.getElementById('table-header-row');
+    const displayYears = (data.length > 0 && data[0].display_years) ? data[0].display_years : [];
+    if (headerRow) {
+      headerRow.querySelectorAll('.th-yr').forEach(th => th.remove());
+      const refTh = headerRow.querySelector('.th-miss');
+      displayYears.forEach(yr => {
+        const th = document.createElement('th');
+        th.className = 'th-yr';
+        th.textContent = yr;
+        headerRow.insertBefore(th, refTh);
+      });
+    }
+
+    // ── 데이터 행 렌더링 ────────────────────────────────
+    const tbody = document.getElementById('result-body');
+    if (!tbody) throw new Error('result-body not found');
+    
+    const rows = [];
+    let curMonth = null;
+
+    data.forEach(r => {
+      const color    = r.color || 'none';
+      const yrTemps  = Array.isArray(r.year_temps) ? r.year_temps : [];
+      const missing  = typeof r.missing === 'number' ? r.missing : 0;
+      const avg10    = typeof r.avg10 === 'number' ? r.avg10 : null;
+      const r28      = typeof r.r28   === 'number' ? r.r28   : null;
+
+      const dateParts = (r.date || '').split('-');
+      const mo = parseInt(dateParts[1]) || 0;
+      const da = parseInt(dateParts[2]) || 0;
+      const wd = r.weekday || '';
+      const wdColor = wd === '일' ? '#cc0000' : wd === '토' ? '#3333cc' : '';
+      const wdSpan  = wdColor ? `<span style="color:${wdColor}">${wd}</span>` : wd;
+      const moStr   = (mo !== curMonth) ? `<strong>${mo}월</strong> ` : '';
+      curMonth = mo;
+
+      // 연도별 기온 셀
+      const yrCells = yrTemps.map(t => {
+        if (t === null || t === undefined)
+          return '<td class="col-yr col-miss" style="background:#DDDDDD;color:#aaa;font-style:italic">-</td>';
+        const col = t < 0 ? ' style="color:#0000aa"' : '';
+        return `<td class="col-yr"${col}>${Number(t).toFixed(1)}</td>`;
+      }).join('');
+
+      const missCell = missing > 0
+        ? `<td class="col-miss" style="color:#cc0000;font-weight:700">${missing}</td>`
+        : '<td class="col-miss"></td>';
+
+      const avgCell = avg10 !== null
+        ? `<td class="col-num">${avg10.toFixed(1)}</td>`
+        : '<td class="col-num" style="color:#aaa;font-style:italic;font-size:9px">기상청데이터 부족</td>';
+
+      const r28Cell = r28 !== null
+        ? `<td class="col-num">${r28.toFixed(1)}</td>`
+        : '<td class="col-num" style="color:#aaa;font-style:italic">-</td>';
+
+      const crit = CRITERIA_TEXT[color] || '-';
+
+      rows.push(`<tr class="row-${color}">
+        <td class="col-date">${moStr}${da}일 ${wdSpan}</td>
+        ${yrCells}${missCell}${avgCell}${r28Cell}
+        <td class="col-label"><strong>${r.label || '-'}</strong></td>
+        <td class="col-criteria">${crit}</td>
+      </tr>`);
+    });
+
+    tbody.innerHTML = rows.join('');
+
+    // ── 표시 전환 ──────────────────────────────────────
+    document.getElementById('empty-state').style.display  = 'none';
+    document.getElementById('result-table').style.display = 'table';
+
+  } catch(err) {
+    console.error('renderTable 오류:', err);
+    // 오류 발생해도 테이블 영역 표시 시도
+    const et = document.getElementById('result-table');
+    if (et) et.style.display = 'table';
+    const es = document.getElementById('empty-state');
+    if (es) es.style.display = 'none';
+  }
+}
+
+// ── 엑셀 다운로드 ─────────────────────────────────────────
+function downloadExcel() {
+  if (!selectedStation) return;
+  const url = `/api/download/${selectedStation.id}`;
+  const a = document.createElement('a');
+  a.href = url; a.download = '';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+}
+
+// ── 로딩 표시 ─────────────────────────────────────────────
+function showLoading(show) {
+  const el = document.getElementById('loading');
+  if (show) {
+    el.classList.add('show');
+    let sec = 0;
+    window._loadTimer = setInterval(() => {
+      sec++;
+      const msgs = ['기온 데이터 수집 중...', 'API 데이터 처리 중...', '평년값 계산 중...', '재령 28일 이동평균 계산 중...', '기온보정강도 분류 중...'];
+      document.getElementById('loading-msg').textContent = msgs[Math.min(Math.floor(sec/4), msgs.length-1)];
+      const yr = new Date().getFullYear(); document.getElementById('loading-sub').textContent = `${sec}초 경과 | 10년치 데이터(${yr-10}~${yr-1}) 처리 중...`;
+    }, 1000);
+  } else {
+    el.classList.remove('show');
+    clearInterval(window._loadTimer);
+  }
+}
+
+// ── 초기화 ────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  initMap();
+  loadStations();
+  fetch('/api/year')
+    .then(r => r.json())
+    .then(d => {
+      const yr = d.year;
+      const ybadge = document.getElementById('tb-year');
+      const cbtn   = document.getElementById('calc-btn');
+      if (ybadge) ybadge.textContent = yr + '년';
+      if (cbtn)   cbtn.textContent  = yr + '년 기온보정강도 조회';
+    })
+    .catch(() => {
+      const yr = new Date().getFullYear();
+      const ybadge = document.getElementById('tb-year');
+      const cbtn   = document.getElementById('calc-btn');
+      if (ybadge) ybadge.textContent = yr + '년';
+      if (cbtn)   cbtn.textContent  = yr + '년 기온보정강도 조회';
+    });
+});
+</script>
+</body>
+</html>
